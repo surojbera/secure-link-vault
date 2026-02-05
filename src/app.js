@@ -1,25 +1,56 @@
 const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const { v4: uuidv4 } = require('uuid');
 const Database = require('./database');
+const { isValidUUID, validateSecureUrl, sanitizeUrlForLogging } = require('./security');
 
-// Utility function to validate HTTP/HTTPS URLs
-function isValidHttpUrl(string) {
-  let url;
-  try {
-    url = new URL(string);
-  } catch (_) {
-    return false;
-  }
-  return url.protocol === "http:" || url.protocol === "https:";
-}
+// Rate limiters
+const createLinkLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 100, // 100 requests per hour per IP
+  message: {
+    error: 'RATE_LIMIT_EXCEEDED',
+    message: 'Too many link creation requests. Please try again later.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const accessLinkLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 1000, // 1000 requests per hour per IP
+  message: {
+    error: 'RATE_LIMIT_EXCEEDED',
+    message: 'Too many link access requests. Please try again later.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 function createApp(database) {
   const app = express();
   
-  app.use(express.json());
+  // Security headers
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+      },
+    },
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true
+    }
+  }));
+  
+  // Request body size limit (1KB)
+  app.use(express.json({ limit: '1kb' }));
 
   // POST /links - Create a new secure link
-  app.post('/links', async (req, res) => {
+  app.post('/links', createLinkLimiter, async (req, res) => {
     try {
       const { targetUrl, expiresInMinutes, oneTimeUse } = req.body;
 
@@ -31,10 +62,11 @@ function createApp(database) {
         });
       }
 
-      if (!isValidHttpUrl(targetUrl)) {
+      const urlValidation = validateSecureUrl(targetUrl);
+      if (!urlValidation.valid) {
         return res.status(400).json({
           error: 'INVALID_INPUT',
-          message: 'targetUrl must be a valid http or https URL'
+          message: urlValidation.error
         });
       }
 
@@ -84,9 +116,17 @@ function createApp(database) {
   });
 
   // GET /l/:linkId - Redirect to target URL
-  app.get('/l/:linkId', async (req, res) => {
+  app.get('/l/:linkId', accessLinkLimiter, async (req, res) => {
     try {
       const { linkId } = req.params;
+      
+      // Validate linkId format
+      if (!isValidUUID(linkId)) {
+        return res.status(400).json({
+          error: 'INVALID_INPUT',
+          message: 'Invalid link ID format'
+        });
+      }
       
       // Get link from database
       const link = await database.getLink(linkId);

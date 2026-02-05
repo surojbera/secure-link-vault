@@ -17,10 +17,16 @@ describe('Compliance Tests - Based on .kiro/ Specifications', () => {
     app = createApp(database);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     database.close();
+    // Small delay to ensure database is fully closed on Windows
+    await new Promise(resolve => setTimeout(resolve, 100));
     if (fs.existsSync(testDbPath)) {
-      fs.unlinkSync(testDbPath);
+      try {
+        fs.unlinkSync(testDbPath);
+      } catch (err) {
+        // Ignore file locking errors on Windows
+      }
     }
   });
 
@@ -41,7 +47,7 @@ describe('Compliance Tests - Based on .kiro/ Specifications', () => {
 
     it('should return LINK_NOT_FOUND error code for unknown link', async () => {
       const response = await request(app)
-        .get('/l/unknown-link-id');
+        .get('/l/550e8400-e29b-41d4-a716-446655440000'); // Valid UUID
 
       expect(response.status).toBe(404);
       // EXPECTED: { error: "LINK_NOT_FOUND", message: "..." }
@@ -50,7 +56,7 @@ describe('Compliance Tests - Based on .kiro/ Specifications', () => {
     });
 
     it('should return LINK_EXPIRED error code for expired link', async () => {
-      const linkId = 'test-expired';
+      const linkId = '123e4567-e89b-42d3-a456-426614174000'; // Valid UUID
       const pastTimestamp = Math.floor(Date.now() / 1000) - 3600;
       await database.createLink(linkId, 'https://example.com', pastTimestamp);
 
