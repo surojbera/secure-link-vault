@@ -21,7 +21,9 @@ class Database {
             target_url TEXT NOT NULL,
             expires_at INTEGER NOT NULL,
             hits INTEGER DEFAULT 0,
-            created_at INTEGER DEFAULT (strftime('%s', 'now'))
+            created_at INTEGER DEFAULT (strftime('%s', 'now')),
+            one_time_use INTEGER NOT NULL DEFAULT 0,
+            accessed_at INTEGER NULL
           )
         `, (err) => {
           if (err) {
@@ -34,16 +36,16 @@ class Database {
     });
   }
 
-  async createLink(id, targetUrl, expiresAt) {
+  async createLink(id, targetUrl, expiresAt, oneTimeUse = false) {
     return new Promise((resolve, reject) => {
       this.db.run(
-        'INSERT INTO links (id, target_url, expires_at) VALUES (?, ?, ?)',
-        [id, targetUrl, expiresAt],
+        'INSERT INTO links (id, target_url, expires_at, one_time_use) VALUES (?, ?, ?, ?)',
+        [id, targetUrl, expiresAt, oneTimeUse ? 1 : 0],
         function(err) {
           if (err) {
             reject(err);
           } else {
-            resolve({ id, targetUrl, expiresAt });
+            resolve({ id, targetUrl, expiresAt, oneTimeUse });
           }
         }
       );
@@ -71,6 +73,23 @@ class Database {
       this.db.run(
         'UPDATE links SET hits = hits + 1 WHERE id = ?',
         [id],
+        function(err) {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        }
+      );
+    });
+  }
+
+  async markAsAccessed(id) {
+    return new Promise((resolve, reject) => {
+      const now = Math.floor(Date.now() / 1000);
+      this.db.run(
+        'UPDATE links SET accessed_at = ? WHERE id = ?',
+        [now, id],
         function(err) {
           if (err) {
             reject(err);

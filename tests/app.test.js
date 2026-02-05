@@ -52,7 +52,8 @@ describe('Secure Link Vault API', () => {
         });
 
       expect(response.status).toBe(400);
-      expect(response.body.error).toContain('targetUrl is required');
+      expect(response.body.error).toBe('INVALID_INPUT');
+      expect(response.body.message).toContain('targetUrl');
     });
 
     it('should return 400 for missing expiresInMinutes', async () => {
@@ -63,7 +64,8 @@ describe('Secure Link Vault API', () => {
         });
 
       expect(response.status).toBe(400);
-      expect(response.body.error).toContain('expiresInMinutes is required');
+      expect(response.body.error).toBe('INVALID_INPUT');
+      expect(response.body.message).toContain('expiresInMinutes');
     });
 
     it('should return 400 for invalid expiresInMinutes', async () => {
@@ -75,7 +77,8 @@ describe('Secure Link Vault API', () => {
         });
 
       expect(response.status).toBe(400);
-      expect(response.body.error).toContain('must be a positive number');
+      expect(response.body.error).toBe('INVALID_INPUT');
+      expect(response.body.message).toContain('between 1 and 10080');
     });
   });
 
@@ -104,7 +107,8 @@ describe('Secure Link Vault API', () => {
         .get('/l/unknown-link-id');
 
       expect(response.status).toBe(404);
-      expect(response.body.error).toBe('Link not found');
+      expect(response.body.error).toBe('LINK_NOT_FOUND');
+      expect(response.body.message).toContain('does not exist');
     });
 
     it('should return 410 for expired link', async () => {
@@ -119,7 +123,8 @@ describe('Secure Link Vault API', () => {
         .get(`/l/${linkId}`);
 
       expect(response.status).toBe(410);
-      expect(response.body.error).toBe('Link has expired');
+      expect(response.body.error).toBe('LINK_EXPIRED');
+      expect(response.body.message).toContain('expired');
     });
 
     it('should increment hit counter on successful redirect', async () => {
